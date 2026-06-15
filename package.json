@@ -1,0 +1,13 @@
+{
+  "name": "ecosaver",
+  "version": "1.0.0",
+  "description": "Idle Energy Saver - Web-based simulation app for standby power consumption awareness",
+  "scripts": {
+    "test": "jest --coverage",
+    "test:watch": "jest --watch"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0"
+  }
+}
