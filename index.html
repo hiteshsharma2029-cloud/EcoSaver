@@ -1562,22 +1562,37 @@
     </footer>
 
     <script>
+        // Safe localStorage wrapper — guards against private browsing / quota errors
+        function safeGetItem(key, fallback) {
+            try { return localStorage.getItem(key) || fallback; }
+            catch (e) { console.warn('localStorage read failed:', e); return fallback; }
+        }
+        function safeSetItem(key, value) {
+            try { localStorage.setItem(key, value); }
+            catch (e) { console.warn('localStorage write failed:', e); }
+        }
+
+        // Global error handler
+        window.onerror = function(msg, src, line, col, err) {
+            console.error('[EcoSaver error]', msg, 'at', src + ':' + line + ':' + col, err);
+        };
+
         // Theme Toggle Functionality
         const themeToggle = document.getElementById('themeToggle');
-        const themeIcon = themeToggle.querySelector('.theme-icon');
+        const themeIcon = themeToggle ? themeToggle.querySelector('.theme-icon') : null;
         const html = document.documentElement;
 
         // Check for saved theme preference or default to light mode
-        const currentTheme = localStorage.getItem('theme') || 'light';
+        const currentTheme = safeGetItem('theme', 'light');
         html.setAttribute('data-theme', currentTheme);
         updateThemeIcon(currentTheme);
 
-        themeToggle.addEventListener('click', () => {
+        if (themeToggle) themeToggle.addEventListener('click', () => {
             const currentTheme = html.getAttribute('data-theme');
             const newTheme = currentTheme === 'light' ? 'dark' : 'light';
             
             html.setAttribute('data-theme', newTheme);
-            localStorage.setItem('theme', newTheme);
+            safeSetItem('theme', newTheme);
             updateThemeIcon(newTheme);
             
             // Re-render charts with updated colors
@@ -1590,7 +1605,7 @@
         });
 
         function updateThemeIcon(theme) {
-            themeIcon.textContent = theme === 'light' ? '🌙' : '☀️';
+            if (themeIcon) themeIcon.textContent = theme === 'light' ? '🌙' : '☀️';
         }
 
         // Navigation functionality
@@ -1600,6 +1615,7 @@
         const navLinksContainer = document.getElementById('navLinks');
         const navbar = document.getElementById('navbar');
         const progressBar = document.getElementById('progressBar');
+        const scrollProgress = document.getElementById('scrollProgress');
 
         // Page navigation with progress bar
         navLinks.forEach(link => {
@@ -1608,11 +1624,11 @@
                 const targetPage = link.getAttribute('data-page');
                 
                 // Show progress bar
-                progressBar.style.width = '0%';
-                progressBar.style.transition = 'width 0.5s ease';
-                setTimeout(() => {
-                    progressBar.style.width = '100%';
-                }, 10);
+                if (progressBar) {
+                    progressBar.style.width = '0%';
+                    progressBar.style.transition = 'width 0.5s ease';
+                    setTimeout(() => { progressBar.style.width = '100%'; }, 10);
+                }
                 
                 // Update active states
                 navLinks.forEach(l => l.classList.remove('active'));
@@ -1638,42 +1654,46 @@
                     });
                     
                     // Hide progress bar
-                    setTimeout(() => {
-                        progressBar.style.transition = 'width 0.3s ease, opacity 0.3s ease';
-                        progressBar.style.opacity = '0';
+                    if (progressBar) {
                         setTimeout(() => {
-                            progressBar.style.width = '0%';
-                            progressBar.style.opacity = '1';
-                        }, 300);
-                    }, 100);
+                            progressBar.style.transition = 'width 0.3s ease, opacity 0.3s ease';
+                            progressBar.style.opacity = '0';
+                            setTimeout(() => {
+                                progressBar.style.width = '0%';
+                                progressBar.style.opacity = '1';
+                            }, 300);
+                        }, 100);
+                    }
                 }, 200);
 
                 // Close mobile menu
-                navLinksContainer.classList.remove('active');
+                if (navLinksContainer) navLinksContainer.classList.remove('active');
             });
         });
 
         // Mobile menu toggle
-        menuToggle.addEventListener('click', () => {
-            navLinksContainer.classList.toggle('active');
+        if (menuToggle) menuToggle.addEventListener('click', () => {
+            if (navLinksContainer) navLinksContainer.classList.toggle('active');
         });
 
         // Navbar scroll effect
         window.addEventListener('scroll', () => {
-            if (window.scrollY > 50) {
-                navbar.classList.add('scrolled');
-            } else {
-                navbar.classList.remove('scrolled');
+            if (navbar) {
+                if (window.scrollY > 50) {
+                    navbar.classList.add('scrolled');
+                } else {
+                    navbar.classList.remove('scrolled');
+                }
             }
 
-            // Update scroll progress
-            const scrollProgress = document.getElementById('scrollProgress');
+            // Update scroll progress (element cached above)
             const activePage = document.querySelector('.page.active');
-            if (activePage) {
+            if (activePage && scrollProgress) {
                 const windowHeight = window.innerHeight;
                 const documentHeight = activePage.scrollHeight;
                 const scrollTop = window.scrollY;
-                const scrollPercent = (scrollTop / (documentHeight - windowHeight)) * 100;
+                const divisor = documentHeight - windowHeight;
+                const scrollPercent = divisor > 0 ? (scrollTop / divisor) * 100 : 0;
                 scrollProgress.style.width = Math.min(scrollPercent, 100) + '%';
             }
         });
@@ -1684,6 +1704,7 @@
             if (!canvas) return;
             
             const ctx = canvas.getContext('2d');
+            if (!ctx) return;
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
             const radius = Math.min(centerX, centerY) - 10;
@@ -1778,16 +1799,18 @@
                 ctx.globalAlpha = 1;
             }
 
-            // Add hover glow effect
-            canvas.addEventListener('mouseenter', function() {
-                this.style.transform = 'scale(1.05)';
-                this.style.filter = 'drop-shadow(0 8px 16px rgba(16, 185, 129, 0.2))';
-            });
-            
-            canvas.addEventListener('mouseleave', function() {
-                this.style.transform = 'scale(1)';
-                this.style.filter = 'none';
-            });
+            // Add hover glow effect (only attach once to avoid listener leaks)
+            if (!canvas._hoverBound) {
+                canvas.addEventListener('mouseenter', function() {
+                    this.style.transform = 'scale(1.05)';
+                    this.style.filter = 'drop-shadow(0 8px 16px rgba(16, 185, 129, 0.2))';
+                });
+                canvas.addEventListener('mouseleave', function() {
+                    this.style.transform = 'scale(1)';
+                    this.style.filter = 'none';
+                });
+                canvas._hoverBound = true;
+            }
         }
 
         // Animate pie chart with smooth progression
@@ -1818,6 +1841,7 @@
             if (!canvas) return;
 
             const ctx = canvas.getContext('2d');
+            if (!ctx) return;
             const parentWidth = canvas.parentElement.clientWidth;
             const width = canvas.width = Math.max(300, parentWidth - 64);
             const height = canvas.height = 300;
@@ -2001,7 +2025,8 @@
             // Set canvas size with responsive consideration
             const canvases = document.querySelectorAll('#appliances canvas');
             canvases.forEach(canvas => {
-                const size = Math.min(300, canvas.parentElement.clientWidth - 64);
+                const parentWidth = canvas.parentElement ? canvas.parentElement.clientWidth : 300;
+                const size = Math.min(300, parentWidth - 64);
                 canvas.width = size;
                 canvas.height = size;
                 canvas.style.transition = 'transform 0.3s ease, filter 0.3s ease';
@@ -2022,7 +2047,8 @@
             const reportCanvases = document.querySelectorAll('#report canvas');
             reportCanvases.forEach(canvas => {
                 if (canvas.id === 'usageChart') {
-                    const size = Math.min(300, canvas.parentElement.clientWidth - 64);
+                    const parentWidth = canvas.parentElement ? canvas.parentElement.clientWidth : 300;
+                    const size = Math.min(300, parentWidth - 64);
                     canvas.width = size;
                     canvas.height = size;
                     canvas.style.transition = 'transform 0.3s ease, filter 0.3s ease';
@@ -2139,12 +2165,11 @@
             if (Math.abs(diff) > swipeThreshold) {
                 const currentPage = document.querySelector('.page.active');
                 const currentIndex = Array.from(pages).indexOf(currentPage);
+                if (currentIndex === -1) return;
 
-                if (diff > 0 && currentIndex < pages.length - 1) {
-                    // Swipe left - next page
+                if (diff > 0 && currentIndex < pages.length - 1 && navLinks[currentIndex + 1]) {
                     navLinks[currentIndex + 1].click();
-                } else if (diff < 0 && currentIndex > 0) {
-                    // Swipe right - previous page
+                } else if (diff < 0 && currentIndex > 0 && navLinks[currentIndex - 1]) {
                     navLinks[currentIndex - 1].click();
                 }
             }
@@ -2163,10 +2188,11 @@
         document.addEventListener('keydown', (e) => {
             const currentPage = document.querySelector('.page.active');
             const currentIndex = Array.from(pages).indexOf(currentPage);
+            if (currentIndex === -1) return;
 
-            if (e.key === 'ArrowRight' && currentIndex < pages.length - 1) {
+            if (e.key === 'ArrowRight' && currentIndex < pages.length - 1 && navLinks[currentIndex + 1]) {
                 navLinks[currentIndex + 1].click();
-            } else if (e.key === 'ArrowLeft' && currentIndex > 0) {
+            } else if (e.key === 'ArrowLeft' && currentIndex > 0 && navLinks[currentIndex - 1]) {
                 navLinks[currentIndex - 1].click();
             }
         });
