@@ -630,6 +630,21 @@
     </footer>
 
     <script>
+        // Safe localStorage wrapper — guards against private browsing / quota errors
+        function safeGetItem(key, fallback) {
+            try { return localStorage.getItem(key) || fallback; }
+            catch (e) { console.warn('localStorage read failed:', e); return fallback; }
+        }
+        function safeSetItem(key, value) {
+            try { localStorage.setItem(key, value); }
+            catch (e) { console.warn('localStorage write failed:', e); }
+        }
+
+        // Global error handler
+        window.onerror = function(msg, src, line, col, err) {
+            console.error('[EcoSaver error]', msg, 'at', src + ':' + line + ':' + col, err);
+        };
+
         // Appliance Configuration
         const APPLIANCES = {
             tv: { name: 'Television', icon: '📺', minWatts: 8, maxWatts: 12, avgWatts: 10, variance: 1.5, color: '#10b981' },
@@ -656,15 +671,15 @@
         const themeIcon = document.getElementById('themeIcon');
         const html = document.documentElement;
 
-        const currentTheme = localStorage.getItem('theme') || 'light';
+        const currentTheme = safeGetItem('theme', 'light');
         html.setAttribute('data-theme', currentTheme);
-        themeIcon.textContent = currentTheme === 'light' ? '🌙' : '☀️';
+        if (themeIcon) themeIcon.textContent = currentTheme === 'light' ? '🌙' : '☀️';
 
-        themeToggle.addEventListener('click', () => {
+        if (themeToggle) themeToggle.addEventListener('click', () => {
             const newTheme = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
             html.setAttribute('data-theme', newTheme);
-            localStorage.setItem('theme', newTheme);
-            themeIcon.textContent = newTheme === 'light' ? '🌙' : '☀️';
+            safeSetItem('theme', newTheme);
+            if (themeIcon) themeIcon.textContent = newTheme === 'light' ? '🌙' : '☀️';
         });
 
         // Navigation
@@ -693,12 +708,12 @@
                     }
                 });
 
-                navLinksContainer.classList.remove('active');
+                if (navLinksContainer) navLinksContainer.classList.remove('active');
             });
         });
 
-        menuToggle.addEventListener('click', () => {
-            navLinksContainer.classList.toggle('active');
+        if (menuToggle) menuToggle.addEventListener('click', () => {
+            if (navLinksContainer) navLinksContainer.classList.toggle('active');
         });
 
         // Live Monitor Functions
@@ -714,7 +729,8 @@
         }
 
         function createGaugeSVG(id, appliance, value) {
-            const percentage = ((value - appliance.minWatts) / (appliance.maxWatts - appliance.minWatts)) * 100;
+            const range = appliance.maxWatts - appliance.minWatts;
+            const percentage = range > 0 ? ((value - appliance.minWatts) / range) * 100 : 0;
             const circumference = 2 * Math.PI * 85;
             const dashOffset = circumference - (circumference * percentage) / 100;
             
@@ -762,6 +778,7 @@
             const gaugeCard = document.getElementById(`gauge-${id}`);
             if (!gaugeCard) return;
             const svgContainer = gaugeCard.querySelector('div[style*="max-width"]');
+            if (!svgContainer) return;
             svgContainer.innerHTML = createGaugeSVG(id, APPLIANCES[id], value);
         }
 
@@ -812,10 +829,18 @@
         function initializeLiveChart() {
             const canvas = document.getElementById('liveChart');
             if (!canvas) return;
+
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
             
+            if (typeof Chart === 'undefined') {
+                console.warn('Chart.js not loaded — live chart unavailable');
+                return;
+            }
+
             if (liveChart) liveChart.destroy();
             
-            liveChart = new Chart(canvas.getContext('2d'), {
+            liveChart = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: [],
@@ -860,7 +885,6 @@
         }
 
         function initializeLiveMonitor() {
-            console.log('Initializing Live Monitor...');
             initializeGauges();
             initializeLiveChart();
             updateReadings();
